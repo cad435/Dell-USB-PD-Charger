@@ -1,0 +1,13 @@
+# PlatformIO
+.pio/
+.vscode/
+*.code-workspace
+
+# Python
+__pycache__/
+
+# OS / editors
+Thumbs.db
+.DS_Store
+*.bak
+*.swp

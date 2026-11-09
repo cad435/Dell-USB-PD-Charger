@@ -1,0 +1,25 @@
+Genuine Dell 90 W adapter (19.5 V / 4.62 A), read with tools/esp32-id-reader on 2026-11-09.
+
+ROM ID (LSB first): 09 57 E7 55 1B 00 00 3E
+  family 0x09 = DS2502 (1 kbit / 128 bytes), CRC-8 3E ok
+
+Read Memory (Skip ROM 0xCC, 0xF0 from 0x0000), header CRC ok, 128 data bytes, data CRC 0x17 ok:
+  00: 44 45 4C 4C 30 30 41 43 30 39 30 31 39 35 30 34  DELL00AC09019504
+  10: 36 43 4E 30 59 34 4D 38 4B 37 32 34 33 38 34 37  6CN0Y4M8K7243847
+  20: 37 32 38 42 35 41 30 32 F2 53 FF FF FF FF FF FF  728B5A02.S......
+  30: FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF  ................
+  40: FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF  ................
+  50: FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF  ................
+  60: FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF  ................
+  70: FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF  ................
+
+Decoded:
+  ID string : "DELL00AC090195046CN0Y4M8K7243847728B5A02"
+  Type      : 00AC
+  Power     : 090 -> 90 W
+  Voltage   : 195 -> 19.5 V
+  Current   : 046 -> 4.6 A
+  Serial    : CN0Y4M8K7243847728B5A02
+  CRC-16    : stored F2 53 (LSB first) = 0x53F2, matches CRC-16/ARC of the string
+
+Read Status (0xAA): FF FF FF FF FF FF FF 00, CRC ok

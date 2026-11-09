@@ -1,0 +1,24 @@
+Genuine Dell 65 W adapter (19.5 V / 3.34 A), read with tools/esp32-id-reader on 2026-11-09.
+Adapter plugged into mains (unpowered it does not answer on a weak pull-up).
+
+Presence after reset: line low 33 us .. 149 us after release (116 us)
+
+ROM ID (LSB first): 11 B1 F2 7F 09 00 00 6F
+  family 0x11 = DS2501 (512 bit / 64 bytes), CRC-8 6F ok
+
+Read Memory (Skip ROM 0xCC, 0xF0 from 0x0000), header CRC ok, 64 data bytes, data CRC 0xB4 ok:
+  00: 44 45 4C 4C 30 30 41 43 30 36 35 31 39 35 30 33  DELL00AC06519503
+  10: 33 43 4E 30 31 58 52 4E 31 34 38 36 36 31 32 36  3CN01XRN14866126
+  20: 45 35 4F 4F 47 41 30 31 FF FF FF FF FF FF FF FF  E5OOGA01........
+  30: FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF  ................
+
+Decoded:
+  ID string : "DELL00AC065195033CN01XRN14866126E5OOGA01"
+  Type      : 00AC
+  Power     : 065 -> 65 W
+  Voltage   : 195 -> 19.5 V
+  Current   : 033 -> 3.3 A
+  Serial    : CN01XRN14866126E5OOGA01
+  CRC-16    : NOT stored (bytes 40/41 = FF FF); CRC-16/ARC of the string would be 0x2DBB
+
+Read Status (0xAA): 4D 7F 7F E8 03 24 FF DF (CRC does not match the DS2502 status layout; not evaluated)
