@@ -60,7 +60,12 @@ Recent 1-Wire queries (time s | reset us | ROM | memory @addr | read | result):
 
 Inspiron 15 7537 with a 45 W and a 140 W USB-PD charger. The BIOS shows 45 W / 65 W / 90 W, and the battery charges.
 
-## Note
+## Robustness
 
-`CH224Q_Arduino` 0.0.7: `getMaxCurrent_mA()` only overwrites the low byte of its internal `uint16_t`,
-so from the second call on it returns garbage. The firmware reads register 0x50 directly instead.
+- **Noise on the ID line:** with the laptop unplugged, only the weak internal pull-up holds the ID line, and an
+  open cable can pick up noise. If more than 500 stray edges arrive within 100 ms, the pin interrupt is muted for
+  20 ms. The count shows up in `/status` as "noise mutes". An external 10 kΩ pull-up from GPIO17 to 3.3 V
+  keeps the line quiet in the first place.
+- **Loop watchdog:** if the loop task stops for 10 s, the ESP32 restarts. The reset reason is logged at boot.
+- **Library version:** needs `CH224Q_Arduino` ≥ 0.0.8. In 0.0.7, `getMaxCurrent_mA()` returned garbage from the
+  second call on.

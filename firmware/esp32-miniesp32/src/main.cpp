@@ -9,6 +9,8 @@
 #include <WebServer.h>
 #include <ArduinoOTA.h>
 #include <WiFiManager.h>
+#include <esp_system.h>
+#include <esp_task_wdt.h>
 #include "Config.h"
 #include "DellIdImage.h"
 #include "EventLog.h"
@@ -27,7 +29,7 @@ public:
         digitalWrite(cfg::kPinLed, LOW);
         Serial.begin(115200);
         delay(200);
-        log_.add("Dell USB-PD adapter starting");
+        log_.printf("Dell USB-PD adapter starting, reset reason: %s", resetReason());
 
         for (const DellIdImage *img : {&images::w45(), &images::w65(), &images::w90()})
             log_.printf("Image %s: ROM CRC %s", img->name(), img->romCrcOk() ? "ok" : "ERROR");
@@ -47,10 +49,12 @@ public:
         startWifi();
         startOta();
         startWeb();
+        startWatchdog();
         lastStatusCheck_ = millis();
     }
 
     void loop() {
+        esp_task_wdt_reset();
         server_.handleClient();
         ArduinoOTA.handle();
         watchPd();
@@ -146,9 +150,40 @@ private:
         ArduinoOTA.onStart([this]() {
             pd_.setOutput(false);
             slave_.pause();
+            esp_task_wdt_delete(nullptr);  // the upload blocks the loop for several seconds
             log_.add("OTA update starting, output OFF");
         });
+        ArduinoOTA.onError([this](ota_error_t e) {
+            log_.printf("OTA error %d -> restart", static_cast<int>(e));
+            delay(200);
+            ESP.restart();  // back to a clean state (watchdog re-armed, emulation running)
+        });
         ArduinoOTA.begin();
+    }
+
+    // Loop watchdog: if the loop task hangs for 10 s (HTTP and OTA would be dead), the ESP32 restarts.
+    void startWatchdog() {
+        esp_task_wdt_config_t c = {};
+        c.timeout_ms = 10000;
+        c.idle_core_mask = 1u << 0;  // keep watching the idle task of core 0 like the Arduino default
+        c.trigger_panic = true;
+        if (esp_task_wdt_reconfigure(&c) != ESP_OK) esp_task_wdt_init(&c);
+        esp_task_wdt_add(nullptr);
+        log_.add("Loop watchdog armed (10 s)");
+    }
+
+    static const char *resetReason() {
+        switch (esp_reset_reason()) {
+            case ESP_RST_POWERON: return "power-on";
+            case ESP_RST_SW: return "software restart";
+            case ESP_RST_PANIC: return "panic/exception";
+            case ESP_RST_INT_WDT: return "interrupt watchdog";
+            case ESP_RST_TASK_WDT: return "task watchdog (loop hung)";
+            case ESP_RST_WDT: return "other watchdog";
+            case ESP_RST_BROWNOUT: return "brown-out";
+            case ESP_RST_EXT: return "external reset";
+            default: return "other";
+        }
     }
 
     // ---------------- HTTP ----------------
@@ -238,9 +273,9 @@ private:
         snprintf(line, sizeof(line), "Output: %s%s%s\n", pd_.output() ? "ON" : "OFF",
                  (!pd_.output() && why.length()) ? " - locked: " : "", (!pd_.output()) ? why.c_str() : "");
         r += line;
-        snprintf(line, sizeof(line), "1-Wire GPIO%u: %lu sessions, %lu wake-ups%s\n", cfg::kPinOneWire,
+        snprintf(line, sizeof(line), "1-Wire GPIO%u: %lu sessions, %lu wake-ups, %lu noise mutes%s\n", cfg::kPinOneWire,
                  static_cast<unsigned long>(slave_.sessionCount()), static_cast<unsigned long>(slave_.wakeCount()),
-                 slave_.paused() ? " (paused)" : "");
+                 static_cast<unsigned long>(slave_.muteCount()), slave_.paused() ? " (paused)" : "");
         r += line;
         r += sessions(8);
         return r;

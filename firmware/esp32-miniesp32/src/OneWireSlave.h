@@ -60,6 +60,7 @@ public:
 
     uint32_t sessionCount() const { return total_; }
     uint32_t wakeCount() const { return wakes_; }
+    uint32_t muteCount() const { return mutes_; }  // how often the pin interrupt was muted because of noise
     // Copies the most recent sessions (oldest first); returns the count.
     size_t copyLog(OwSession *out, size_t max) const;
     void clearLog();
@@ -107,7 +108,10 @@ private:
     uint8_t crcTable_[256] = {};  // CRC-8 (Maxim) lookup table: one lookup per byte, in DRAM
     uint8_t crcStep(uint8_t crc, uint8_t b) const { return crcTable_[crc ^ b]; }
 
+    void throttleNoise(bool hadSession);
+
     OwSession log_[kLogSize];
     size_t logHead_ = 0, logCount_ = 0;
-    uint32_t total_ = 0, wakes_ = 0;
+    uint32_t total_ = 0, wakes_ = 0, mutes_ = 0;
+    uint32_t noiseWindowMs_ = 0, noiseWakes_ = 0;
 };

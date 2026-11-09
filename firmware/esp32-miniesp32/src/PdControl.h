@@ -46,13 +46,8 @@ public:
     }
     bool pdActive() { return (statusRaw() & (CH224Q_STATUS_PD_ACTIVATED | CH224Q_STATUS_EPR_ACTIVATED)) != 0; }
 
-    // Register 0x50: max. current of the current PD contract (50 mA/LSB).
-    // Read directly: CH224Q::getMaxCurrent_mA() (v0.0.7) only overwrites the low byte of its uint16_t member.
-    uint16_t currentLimit_mA() {
-        uint8_t v = 0;
-        if (!readReg(CH224Q_CURRENT_CAPABILTY, v)) return 0;
-        return static_cast<uint16_t>(v) * 50;
-    }
+    // Max. current of the current PD contract (register 0x50, 50 mA/LSB). Needs CH224Q_Arduino >= 0.0.8.
+    uint16_t currentLimit_mA() { return ch_.getMaxCurrent_mA(); }
 
     int8_t pdoCount() { return ch_.getNumberPDOs(); }
     PDOInfo pdo(uint8_t i) { return decodePDO(ch_.getPDORawValue(i)); }

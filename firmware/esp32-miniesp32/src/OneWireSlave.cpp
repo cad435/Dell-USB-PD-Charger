@@ -9,6 +9,9 @@ constexpr uint32_t kMaxLowUs = 3000;         // low for longer = line stuck
 constexpr uint32_t kIdleUs = 10000;          // after a session, keep watching this long for the next reset
 constexpr uint32_t kMaxCriticalUs = 150000;  // upper limit with interrupts disabled (interrupt watchdog: 300 ms)
 constexpr size_t kMaxPending = 8;
+constexpr uint32_t kNoiseWindowMs = 100;     // window for counting wake-ups without a session
+constexpr uint32_t kMaxNoiseWakes = 500;     // > 5 kHz of stray edges = noise (open cable without the laptop's pull-up)
+constexpr uint32_t kMuteMs = 20;             // mute the pin interrupt this long, so loop/WiFi/OTA keep running
 }  // namespace
 
 const char *owEndText(OwEnd e) {
@@ -129,7 +132,29 @@ void OneWireSlave::run() {
             }
             pushLog(s);
         }
+        throttleNoise(nPending != 0);
     }
+}
+
+// Every falling edge wakes this task. Without the laptop the ID line only has the weak internal pull-up and an
+// open cable can pick up noise; an edge storm would starve the loop task on core 1 (HTTP and OTA stop responding).
+// If too many wake-ups without a session pile up, mute the pin interrupt briefly. A real reset during the mute
+// is lost, but the laptop retries every 0.5 s.
+void OneWireSlave::throttleNoise(bool hadSession) {
+    if (hadSession) return;
+    const uint32_t nowMs = millis();
+    if (nowMs - noiseWindowMs_ >= kNoiseWindowMs) {
+        noiseWindowMs_ = nowMs;
+        noiseWakes_ = 0;
+    }
+    if (++noiseWakes_ <= kMaxNoiseWakes) return;
+    gpio_intr_disable(static_cast<gpio_num_t>(pin_));
+    ++mutes_;
+    vTaskDelay(pdMS_TO_TICKS(kMuteMs));
+    REG_WRITE(intClrReg_, mask_);
+    ulTaskNotifyTake(pdTRUE, 0);
+    noiseWakes_ = 0;
+    if (!paused_) gpio_intr_enable(static_cast<gpio_num_t>(pin_));
 }
 
 bool IRAM_ATTR OneWireSlave::waitFall(uint32_t timeoutUs, uint32_t &tFall) const {
