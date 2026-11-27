@@ -14,6 +14,16 @@ constexpr uint8_t kPinScl = 22;
 constexpr const char *kHostname = "dell-pd";
 constexpr const char *kApName = "MiniESP32-DellPD";
 
+// Plug & play: the plug stays dead (0 V) until a laptop is detected, then 20 V.
+// Detection: every kProbeIntervalMs the ID line is pulled low for 3 us with the ESP32's own pull-up switched off.
+// Only the laptop's pull-up (powered from its battery) can pull it up again; an open cable stays low.
+// /out?on=0 pauses this until the next restart, /out?on=1 resumes it.
+constexpr bool kAutoOutput = true;
+constexpr uint32_t kProbeIntervalMs = 500;
+constexpr int16_t kLaptopRiseMax_x100ns = 500;  // rises within 50 us (test window 100 us) = external pull-up present
+constexpr uint8_t kPresentProbes = 2;          // consecutive "present" probes before switching to 20 V
+constexpr uint8_t kAbsentProbes = 3;           // consecutive "absent" probes before falling back to 5 V
+
 // Power levels: only report a wattage the PD charger can actually deliver at 20 V.
 constexpr uint16_t kMinCurrent90W_mA = 4500;
 constexpr uint16_t kMinCurrent65W_mA = 3250;

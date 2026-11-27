@@ -19,6 +19,8 @@ public:
 
     bool present() const { return present_; }
     uint8_t volts() const { return volts_; }
+    // PD contract was lost: the CH224Q falls back to its hardware default (9 V), so the requested voltage is unknown.
+    void invalidate() { volts_ = 0; }
 
     // Request 5/9/12/15/20 V. Switches the output off first.
     bool requestVoltage(uint8_t v) {

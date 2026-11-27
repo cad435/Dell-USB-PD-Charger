@@ -1,9 +1,12 @@
 // Dell USB-PD adapter - ESP32 firmware for the MiniESP32 V2.2 PD.
 //
-// - The CH224Q requests 20 V from the PD charger. The output (V+) stays off until it is enabled via /out?on=1.
-// - The ESP32 emulates the Dell adapter ID chip (DS2501/DS2502) on GPIO17. The reported wattage follows the
-//   current the PD charger offers at 20 V (never report more than the charger can deliver).
-// - Control via WiFi (WiFiManager portal "MiniESP32-DellPD"), plain-text HTTP, updates via ArduinoOTA.
+// - Plug & play: after power-up the PD charger is asked for its capabilities, 20 V is negotiated and the ID
+//   image is chosen from the current it offers. The plug stays dead (0 V) until a laptop is detected by its
+//   pull-up on the ID line; then the output is switched on and the laptop reads the ID. When the laptop is
+//   unplugged, the output goes off again.
+// - The ESP32 emulates the Dell adapter ID chip (DS2501/DS2502) on GPIO17. Never report more watts than the
+//   charger can deliver at 20 V.
+// - Control via WiFi (WiFiManager portal "MiniESP32-DellPD", non-blocking), plain-text HTTP, ArduinoOTA.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -19,6 +22,17 @@
 #include "PdControl.h"
 
 namespace {
+
+enum class Stage : uint8_t { Off, Waiting, Laptop20V };
+
+const char *stageText(Stage s) {
+    switch (s) {
+        case Stage::Off: return "off";
+        case Stage::Waiting: return "waiting for a laptop (plug at 0 V)";
+        case Stage::Laptop20V: return "20 V (laptop connected)";
+    }
+    return "?";
+}
 
 class App {
 public:
@@ -36,28 +50,33 @@ public:
 
         // Start the ID emulation first: it runs independently of WiFi and PD.
         slave_.begin(cfg::kPinOneWire, &images::w65());
-        log_.printf("1-Wire slave active on GPIO%u, image %s", cfg::kPinOneWire, slave_.image()->name());
+        log_.printf("1-Wire slave active on GPIO%u", cfg::kPinOneWire);
 
         if (pd_.begin()) {
             log_.add("PD source found");
             log_.add(pd_.report());
-            requestVoltage(20);
+            selectImage();
+            autoStep();  // before WiFi: the adapter must also work on the road without WiFi
         } else {
-            log_.add("No PD contract (e.g. PC USB port). Output stays locked.");
+            log_.add("No PD contract (e.g. PC USB port). Output stays off.");
         }
 
         startWifi();
         startOta();
         startWeb();
         startWatchdog();
-        lastStatusCheck_ = millis();
     }
 
     void loop() {
         esp_task_wdt_reset();
+        wm_.process();
         server_.handleClient();
         ArduinoOTA.handle();
-        watchPd();
+        if (millis() - lastAutoStep_ >= cfg::kProbeIntervalMs) {
+            lastAutoStep_ = millis();
+            watchPd();
+            autoStep();
+        }
         updateLed();
         delay(2);
     }
@@ -65,10 +84,11 @@ public:
 private:
     // ---------------- PD / output ----------------
 
-    // Power level the charger can safely deliver in the current contract (0 = none).
+    // Power level the charger can deliver at 20 V (0 = none). At 20 V from the live contract, otherwise from
+    // the 20 V PDO the charger offers.
     uint8_t capabilityWatt() {
-        if (pd_.volts() != 20 || !pd_.pdActive()) return 0;
-        uint32_t mA = pd_.currentLimit_mA();
+        if (!pd_.present() || !pd_.pdActive()) return 0;
+        uint32_t mA = pd_.volts() == 20 ? pd_.currentLimit_mA() : 0;
         if (mA == 0) mA = pd_.fixedPdoCurrent_mA(20000);
         if (mA >= cfg::kMinCurrent90W_mA) return 90;
         if (mA >= cfg::kMinCurrent65W_mA) return 65;
@@ -76,11 +96,11 @@ private:
         return 0;
     }
 
-    void requestVoltage(uint8_t v) {
-        const bool ok = pd_.requestVoltage(v);
+    bool requestVoltage(uint8_t v) {
+        const bool ok = pd_.requestVoltage(v);  // switches the output off first
         log_.printf("PD: request %u V -> %s, status 0x%02X, current limit %u mA", v, ok ? "ok" : "ERROR",
                     pd_.statusRaw(), pd_.currentLimit_mA());
-        selectImage();
+        return ok;
     }
 
     // Pick the image matching the charger (auto) or the forced one.
@@ -88,7 +108,7 @@ private:
         uint8_t watt = forcedWatt_;
         if (!watt) {
             watt = capabilityWatt();
-            if (!watt) watt = 65;  // output is locked anyway
+            if (!watt) watt = 65;  // 20 V output is locked anyway
         }
         const DellIdImage *img = images::forWatt(watt);
         if (img && img != slave_.image()) {
@@ -97,10 +117,9 @@ private:
         }
     }
 
-    // Reason why the output must not be switched on ("" = allowed).
+    // Reason why 20 V must not be switched to the plug ("" = allowed).
     String outputBlocker(bool force) {
         if (!pd_.present()) return "no PD charger";
-        if (pd_.volts() != 20) return "not at 20 V";
         if (!pd_.pdActive()) return "no active PD contract";
         const uint8_t cap = capabilityWatt();
         if (!cap) return "charger delivers less than 2.25 A at 20 V";
@@ -109,38 +128,111 @@ private:
         return "";
     }
 
+    // Output off, 20 V negotiated in the background, waiting for a laptop.
+    void enterWaiting(const char *why) {
+        pd_.setOutput(false);
+        if (pd_.volts() != 20 && !requestVoltage(20)) {
+            stage_ = Stage::Off;
+            return;
+        }
+        selectImage();
+        stage_ = Stage::Waiting;
+        presentCount_ = absentCount_ = 0;
+        log_.printf("Plug off, waiting for a laptop (%s)", why);
+    }
+
+    void enterLaptop(const char *why) {
+        selectImage();
+        const String blocker = outputBlocker(false);
+        if (blocker.length()) {
+            log_.printf("20 V refused: %s", blocker.c_str());
+            return;
+        }
+        if (pd_.volts() != 20 && !requestVoltage(20)) {
+            enterWaiting("20 V request failed");
+            return;
+        }
+        pd_.setOutput(true);  // the laptop sees power appear and reads the ID
+        stage_ = Stage::Laptop20V;
+        presentCount_ = absentCount_ = 0;
+        log_.printf("20 V on the plug (%s), ID %u W", why, slave_.image()->watt());
+    }
+
+    // Plug & play state machine, called every kProbeIntervalMs.
+    void autoStep() {
+        if (!autoOutput_ || !pd_.present()) return;
+
+        const int16_t rise = slave_.probeRise();
+        lastRise_ = rise;
+        if (rise >= 0 && rise <= cfg::kLaptopRiseMax_x100ns) {
+            if (presentCount_ < 255) ++presentCount_;
+            absentCount_ = 0;
+        } else if (rise >= 0) {
+            if (absentCount_ < 255) ++absentCount_;
+            presentCount_ = 0;
+        }
+
+        switch (stage_) {
+            case Stage::Off:
+                if (!capabilityWatt()) {
+                    const String why = outputBlocker(false);
+                    if (why != lastBlocker_) log_.printf("Auto mode waits: %s", why.c_str());
+                    lastBlocker_ = why;
+                    return;
+                }
+                lastBlocker_ = "";
+                enterWaiting("start");
+                break;
+            case Stage::Waiting:
+                if (presentCount_ >= cfg::kPresentProbes) enterLaptop("laptop detected");
+                break;
+            case Stage::Laptop20V:
+                if (absentCount_ >= cfg::kAbsentProbes) enterWaiting("laptop unplugged");
+                break;
+        }
+    }
+
     void watchPd() {
-        if (millis() - lastStatusCheck_ < 1000) return;
-        lastStatusCheck_ = millis();
         if (pd_.output() && !pd_.pdActive()) {
             pd_.setOutput(false);
+            pd_.invalidate();  // CH224Q falls back to 9 V; the auto mode starts over
+            stage_ = Stage::Off;
             log_.add("PD contract lost -> output OFF");
         }
     }
 
+    void pauseAuto(const char *why) {
+        if (autoOutput_) log_.printf("Auto mode paused (%s)", why);
+        autoOutput_ = false;
+        stage_ = Stage::Off;
+    }
+
     void updateLed() {
-        // LED: on = output on; short flash on every 1-Wire session
+        // LED: on = 20 V, slow blink = waiting for a laptop, off = off; short inverse flash on every 1-Wire session
         const uint32_t n = slave_.sessionCount();
         if (n != lastSessions_) {
             lastSessions_ = n;
             ledFlashUntil_ = millis() + 80;
         }
+        bool on = false;
+        if (stage_ == Stage::Waiting) on = (millis() / 500) % 2;
+        else if (pd_.output()) on = true;
         const bool flash = static_cast<int32_t>(ledFlashUntil_ - millis()) > 0;
-        digitalWrite(cfg::kPinLed, (pd_.output() != flash) ? HIGH : LOW);
+        digitalWrite(cfg::kPinLed, (on != flash) ? HIGH : LOW);
     }
 
-    // ---------------- WiFi / OTA ----------------
+    // ---------------- WiFi / OTA / watchdog ----------------
 
     void startWifi() {
         WiFi.mode(WIFI_STA);
         WiFi.setHostname(cfg::kHostname);
-        WiFiManager wm;
-        wm.setConnectTimeout(20);
-        wm.setConfigPortalTimeout(180);
-        if (wm.autoConnect(cfg::kApName)) {
+        wm_.setConfigPortalBlocking(false);  // the loop (auto mode) keeps running while the portal is open
+        wm_.setConnectTimeout(10);
+        wm_.setConfigPortalTimeout(180);
+        if (wm_.autoConnect(cfg::kApName)) {
             log_.printf("WiFi connected, IP %s", WiFi.localIP().toString().c_str());
         } else {
-            log_.add("WiFi not connected (portal timeout). Emulation keeps running.");
+            log_.printf("WiFi not connected, setup portal \"%s\" open for 3 min", cfg::kApName);
         }
         WiFi.setAutoReconnect(true);
     }
@@ -205,20 +297,35 @@ private:
         server_.on("/pd", [this]() {
             const int v = server_.arg("v").toInt();
             if (v != 5 && v != 9 && v != 12 && v != 15 && v != 20) return send("v = 5|9|12|15|20\n");
+            pauseAuto("manual voltage");
             requestVoltage(static_cast<uint8_t>(v));
+            selectImage();
             send(status());
         });
         server_.on("/out", [this]() {
-            const bool on = server_.arg("on") == "1";
-            if (on) {
+            const String on = server_.arg("on");
+            if (on == "0") {
+                pd_.setOutput(false);
+                pauseAuto("output switched off manually");
+                log_.add("Output OFF (manual)");
+            } else if (on == "1") {
+                autoOutput_ = true;
+                stage_ = Stage::Off;
+                log_.add("Auto mode on");
+                autoStep();
+            } else if (on == "20") {
+                pauseAuto("manual 20 V");
                 const String why = outputBlocker(server_.arg("force") == "1");
                 if (why.length()) {
-                    log_.printf("Output ON refused: %s", why.c_str());
+                    log_.printf("Manual 20 V refused: %s", why.c_str());
                     return send("REFUSED: " + why + "\n");
                 }
+                if (pd_.volts() != 20 && !requestVoltage(20)) return send("REFUSED: 20 V request failed\n");
+                pd_.setOutput(true);
+                log_.add("Output ON at 20 V (manual)");
+            } else {
+                return send("on = 0 (off, auto paused) | 1 (auto mode) | 20 (manual 20 V now, &force=1)\n");
             }
-            pd_.setOutput(on);
-            log_.printf("Output %s", on ? "ON" : "OFF");
             send(status());
         });
         server_.on("/id", [this]() {
@@ -226,11 +333,12 @@ private:
             if (w == "auto") forcedWatt_ = 0;
             else if (w == "45" || w == "65" || w == "90") forcedWatt_ = static_cast<uint8_t>(w.toInt());
             else return send("w = auto|45|65|90\n");
-            if (pd_.output() && slave_.image()->watt() != (forcedWatt_ ? forcedWatt_ : capabilityWatt())) {
-                pd_.setOutput(false);  // the laptop only reads the ID when power appears
-                log_.add("ID change while output was on -> output OFF");
-            }
+            const DellIdImage *before = slave_.image();
             selectImage();
+            if (slave_.image() != before && stage_ == Stage::Laptop20V) {
+                // the laptop only reads the ID when power appears: replug electrically
+                enterWaiting("ID changed");  // laptop still detected -> back on in ~1 s and it reads the new ID
+            }
             send(status());
         });
         server_.on("/read", [this]() { send(readAsMaster()); });
@@ -246,10 +354,12 @@ private:
 
     String help() {
         return String("Dell USB-PD adapter (MiniESP32)\n") +
-               "/status              state (PD, PDOs, ID image, output, 1-Wire)\n"
+               "/status              state (PD, PDOs, ID image, output, laptop detection, 1-Wire)\n"
                "/log[?clear=1]       events + 1-Wire sessions (what the laptop read)\n"
-               "/pd?v=20             request voltage (5|9|12|15|20), switches the output OFF first\n"
-               "/out?on=1|0          output ON/OFF (ON only at 20 V with enough current; &force=1)\n"
+               "/out?on=1            auto mode: plug off, 20 V while a laptop is detected (default)\n"
+               "/out?on=0            output off, auto mode paused until restart\n"
+               "/out?on=20           manual 20 V now (auto paused; &force=1)\n"
+               "/pd?v=20             request a voltage manually (5|9|12|15|20, auto paused)\n"
                "/id?w=auto|45|65|90  select ID image\n"
                "/read                read a real ID chip on GPIO17 as master (test with a genuine adapter)\n"
                "/reboot\n";
@@ -257,21 +367,26 @@ private:
 
     String status() {
         String r;
-        char line[160];
+        char line[192];
         snprintf(line, sizeof(line), "Uptime %lu s, WiFi %s (%s), RSSI %d dBm\n", millis() / 1000,
                  WiFi.isConnected() ? "connected" : "disconnected", WiFi.localIP().toString().c_str(), WiFi.RSSI());
         r += line;
         r += pd_.report();
         const uint8_t cap = capabilityWatt();
-        snprintf(line, sizeof(line), "Charger is good for: %s\n", cap ? (String(cap) + " W").c_str() : "nothing (output locked)");
+        snprintf(line, sizeof(line), "Charger is good for: %s\n", cap ? (String(cap) + " W at 20 V").c_str() : "nothing (20 V locked)");
         r += line;
         const DellIdImage *img = slave_.image();
         snprintf(line, sizeof(line), "ID image: %s (%s), string \"%.40s\"\n", img->name(), forcedWatt_ ? "forced" : "auto",
                  reinterpret_cast<const char *>(img->mem()));
         r += line;
-        const String why = outputBlocker(false);
-        snprintf(line, sizeof(line), "Output: %s%s%s\n", pd_.output() ? "ON" : "OFF",
-                 (!pd_.output() && why.length()) ? " - locked: " : "", (!pd_.output()) ? why.c_str() : "");
+        snprintf(line, sizeof(line), "Output: %s at %u V | mode: %s | stage: %s\n", pd_.output() ? "ON" : "OFF",
+                 pd_.volts(), autoOutput_ ? "auto" : "manual (auto paused)", stageText(stage_));
+        r += line;
+        char rise[16];
+        if (lastRise_ >= 0) snprintf(rise, sizeof(rise), "%d.%d us", lastRise_ / 10, lastRise_ % 10);
+        else snprintf(rise, sizeof(rise), "n/a");
+        snprintf(line, sizeof(line), "Laptop detection: ID line rise %s (laptop if <= %d.%d us), present %u / absent %u\n",
+                 rise, cfg::kLaptopRiseMax_x100ns / 10, cfg::kLaptopRiseMax_x100ns % 10, presentCount_, absentCount_);
         r += line;
         snprintf(line, sizeof(line), "1-Wire GPIO%u: %lu sessions, %lu wake-ups, %lu noise mutes%s\n", cfg::kPinOneWire,
                  static_cast<unsigned long>(slave_.sessionCount()), static_cast<unsigned long>(slave_.wakeCount()),
@@ -351,11 +466,17 @@ private:
     }
 
     WebServer server_{80};
+    WiFiManager wm_;
     PdControl pd_;
     OneWireSlave slave_;
     EventLog log_;
     uint8_t forcedWatt_ = 0;  // 0 = auto
-    uint32_t lastStatusCheck_ = 0;
+    bool autoOutput_ = cfg::kAutoOutput;
+    Stage stage_ = Stage::Off;
+    int16_t lastRise_ = -1;
+    uint8_t presentCount_ = 0, absentCount_ = 0;
+    String lastBlocker_;
+    uint32_t lastAutoStep_ = 0;
     uint32_t lastSessions_ = 0;
     uint32_t ledFlashUntil_ = 0;
 };

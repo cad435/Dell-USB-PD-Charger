@@ -53,6 +53,10 @@ public:
     void setImage(const DellIdImage *image) { image_ = image; }
     const DellIdImage *image() const { return image_; }
 
+    // Laptop detection without a 1-Wire session: pull the line low for 3 us and measure how fast it rises.
+    // Returns the rise time in units of 100 ns, or -1 if not measurable (line low, session running, paused).
+    int16_t probeRise();
+
     // Release the pin for other use (e.g. reading as master) and take it back afterwards.
     void pause();
     void resume();

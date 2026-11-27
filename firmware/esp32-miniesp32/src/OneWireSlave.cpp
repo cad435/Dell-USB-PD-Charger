@@ -73,6 +73,32 @@ void OneWireSlave::resume() {
     attachInterruptArg(pin_, isr, this, FALLING);
 }
 
+int16_t OneWireSlave::probeRise() {
+    constexpr uint32_t kWindowUs = 100;
+    if (paused_ || busy_) return -1;
+    // The internal pull-up is switched off during the test: the line can only rise again if something outside
+    // pulls it up, i.e. the laptop. (With the internal pull-up a short open cable rises in ~1 us as well.)
+    gpio_pullup_dis(static_cast<gpio_num_t>(pin_));
+    portENTER_CRITICAL(&mux_);
+    if (!high()) {  // a master reset/slot is in progress -> do not disturb
+        portEXIT_CRITICAL(&mux_);
+        gpio_pullup_en(static_cast<gpio_num_t>(pin_));
+        return -1;
+    }
+    pullLow();
+    waitUntil(now() + us(3));
+    release();
+    const uint32_t t1 = now();
+    while (!high() && now() - t1 < us(kWindowUs)) {
+    }
+    const uint32_t dt = now() - t1;
+    REG_WRITE(intClrReg_, mask_);  // our own test edge must not wake the session task
+    portEXIT_CRITICAL(&mux_);
+    gpio_pullup_en(static_cast<gpio_num_t>(pin_));
+    // Rise time in 100 ns; kWindowUs*10 = no rise at all = no external pull-up = no laptop.
+    return dt >= us(kWindowUs) ? static_cast<int16_t>(kWindowUs * 10) : static_cast<int16_t>(dt * 10 / mhz_);
+}
+
 void IRAM_ATTR OneWireSlave::isr(void *arg) {
     auto *self = static_cast<OneWireSlave *>(arg);
     self->isrFall_ = esp_cpu_get_cycle_count();
