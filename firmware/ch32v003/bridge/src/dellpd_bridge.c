@@ -1,4 +1,4 @@
-// Dell-PD bridge for the Dell-USB-PD-Adapter (variant B), CH32V003 bench setup.
+// Dell-PD bridge for the Dell USB-PD Charger (variant B), CH32V003 test firmware.
 //
 // - USB HID (rv003usb, 1209:d003): generic I2C master + Dell ID image read/write + 1-Wire session log.
 // - 1-Wire slave on the ID pin (board.h): emulates the Dell ID chip (DS2501/DS2502) with the stored image.

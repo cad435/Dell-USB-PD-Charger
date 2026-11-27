@@ -1,4 +1,4 @@
-# Dell USB-PD Adapter
+# Dell USB-PD Charger
 
 Power and charge a Dell laptop with the barrel connector (7.4 × 5.0 mm, centre pin) from **any USB-PD charger**,
 recognised as a genuine Dell adapter.
