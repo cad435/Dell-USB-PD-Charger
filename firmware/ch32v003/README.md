@@ -1,9 +1,38 @@
-# CH32V003 firmware (planned)
+# CH32V003 firmware (variant B)
 
-Firmware for the tiny custom board (hardware variant B):
-- **CH32V003:** 1-Wire slave for the Dell ID, plus I²C master for the CH224Q.
-- **Wattage:** selected from the PD contract, using the same images and rules as the ESP32 version.
-- **Timing:** the same as the ESP32 version, see [`docs/dell-id-protocol.md`](../../docs/dell-id-protocol.md).
-  At 48 MHz, polling with interrupts disabled is plenty.
+CH32V003 on the custom board: 1-Wire slave for the Dell ID, I²C master for the CH224Q, flashed over USB-C.
 
-Not started yet.
+| Part | Status |
+|---|---|
+| `bootloader/`: USB bootloader ([rv003usb](https://github.com/cnlohr/rv003usb)) | working |
+| `bridge/`: USB HID ↔ I²C + Dell ID emulation, for testing | working, 7537 shows 90 W |
+| Product firmware | not started |
+
+Pins: Dell ID PD4, USB D+ PD3 / D- PD2 / pull-up switch PD0, I²C SDA PC1 / SCL PC2 (10 kΩ pull-ups), SWDIO PD1.
+
+## Build and flash
+
+```
+sh build.sh pcb                                             # PlatformIO WCH toolchain -> build/pcb/
+wlink flash --address 0x1FFFF000 build/pcb/bootloader.bin   # once, WCH-LinkE
+minichlink -w build/pcb/dellpd_bridge.bin flash -b          # then over USB
+```
+
+- The bootloader runs after power-on and stays active while a PC is connected (USB `1209:b003`). On a charger it
+  starts the application after ~225 ms.
+- It needs the option byte START_MODE = 1. If it is wrong, flash `bootloader/configurebootloader/configurebootloader.bin`.
+- `wlink` may erase the option bytes and disable NRST when it reports "Flash protected"; the same tool fixes that.
+- PC tool for the bridge: `python bridge/dellpd_bridge.py` (`info`, `ch224q`, `id-set --preset 65`, `ow-log`,
+  `bootloader`, ...).
+
+## 1-Wire timing
+
+The Inspiron 15 7537 uses 78 µs slots: 73 µs low for a 0, **under 0.3 µs** for a 1 or a read slot, and only ~5 µs
+before the first read slot. On a 48 MHz RV32EC that needs:
+- the bit value taken from the low time;
+- a pin-only wait loop running from RAM;
+- no division;
+- a CRC lookup table;
+- the internal pull-up on the ID pin.
+
+See the comments in `bridge/dellpd_bridge.c`.

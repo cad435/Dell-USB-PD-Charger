@@ -18,7 +18,7 @@ Tested on a **Dell Inspiron 15 7537**:
 | | Hardware | Firmware | Status |
 |---|---|---|---|
 | **A – diagnostic** | [MiniESP32](https://github.com/cad435/MiniESP32) V2.2 PD (ESP32 + CH224Q) | [`firmware/esp32-miniesp32`](firmware/esp32-miniesp32) | working |
-| **B – tiny** | custom board with CH32V003 + CH224Q in heat-shrink | [`firmware/ch32v003`](firmware/ch32v003) | planned |
+| **B – tiny** | custom board with CH32V003 + CH224Q in heat-shrink | [`firmware/ch32v003`](firmware/ch32v003) | bootloader and ID emulation working, product firmware planned |
 
 The diagnostic version runs on WiFi: the HTTP interface shows the PD offer of the charger, switches the output
 and logs every ID query of the laptop. It is meant for finding out how a particular laptop behaves.
@@ -40,7 +40,7 @@ Dumps of a genuine 65 W (DS2501) and 90 W (DS2502) adapter: [`docs/dumps`](docs/
 ```
 docs/                      protocol notes, adapter dumps, images
 firmware/esp32-miniesp32/  variant A: emulator + PD control + WiFi diagnostics (PlatformIO)
-firmware/ch32v003/         variant B: planned
+firmware/ch32v003/         variant B: USB bootloader, test bridge (I2C + ID emulation)
 hardware/                  wiring, cable, current calculation, planned custom board
 tools/esp32-id-reader/     reads the ID chip of a genuine Dell adapter (PlatformIO)
 ```
