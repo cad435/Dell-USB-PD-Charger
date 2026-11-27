@@ -12,16 +12,20 @@ Pins: Dell ID PD4, USB D+ PD3 / D- PD2 / pull-up switch PD0, I²C SDA PC1 / SCL 
 
 ## Build and flash
 
+Two PlatformIO projects (`platform = ch32v`, no framework), each with the environments `pcb` (default) and
+`testboard`:
+
 ```
-sh build.sh pcb                                             # PlatformIO WCH toolchain -> build/pcb/
-wlink flash --address 0x1FFFF000 build/pcb/bootloader.bin   # once, WCH-LinkE
-minichlink -w build/pcb/dellpd_bridge.bin flash -b          # then over USB
+cd bootloader && pio run -t upload    # once, WCH-LinkE (SWDIO PD1, GND, 3V3) via wlink
+cd bridge && pio run -t upload        # over USB-C through the bootloader
 ```
 
 - The bootloader runs after power-on and stays active while a PC is connected (USB `1209:b003`). On a charger it
-  starts the application after ~225 ms.
+  starts the application after ~225 ms. Uploading the bridge first asks a running bridge to jump there.
 - It needs the option byte START_MODE = 1. If it is wrong, flash `bootloader/configurebootloader/configurebootloader.bin`.
 - `wlink` may erase the option bytes and disable NRST when it reports "Flash protected"; the same tool fixes that.
+- `../pio_sources.py` and `../pio_flags.py` add `board.h`/`third_party` and set the exact compiler flags and link
+  order. The bootloader uses all of its 1920 bytes, so the flags matter.
 - PC tool for the bridge: `python bridge/dellpd_bridge.py` (`info`, `ch224q`, `id-set --preset 65`, `ow-log`,
   `bootloader`, ...).
 

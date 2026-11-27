@@ -12,5 +12,3 @@ Thumbs.db
 *.bak
 *.swp
 
-# CH32V003 build output
-firmware/ch32v003/build/
