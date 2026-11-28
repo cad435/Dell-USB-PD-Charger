@@ -1,5 +1,5 @@
 /* Generated from third_party/ch32v003fun/ch32v003fun.ld (TARGET_MCU_LD=0, CH32V003: 16K flash, 2K RAM).
-   Added: .ramfunc in .data (functions that run from RAM, see ow_wait_fall() in dellpd_bridge.c). */
+   Added: .ramfunc in .data (functions that run from RAM, e.g. the 1-Wire wait loop). Used by charger/. */
 ENTRY( InterruptVector )
 MEMORY
 {

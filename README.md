@@ -40,7 +40,7 @@ Dumps of a genuine 65 W (DS2501) and 90 W (DS2502) adapter: [`docs/dumps`](docs/
 ```
 docs/                      protocol notes, adapter dumps, images
 firmware/esp32-miniesp32/  variant A: emulator + PD control + WiFi diagnostics (PlatformIO)
-firmware/ch32v003/         variant B: USB bootloader, test bridge (I2C + ID emulation)
+firmware/ch32v003/         variant B: USB bootloader, product firmware (charger/)
 hardware/                  wiring, cable, current calculation, planned custom board
 tools/esp32-id-reader/     reads the ID chip of a genuine Dell adapter (PlatformIO)
 ```

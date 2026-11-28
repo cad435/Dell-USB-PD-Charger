@@ -1,4 +1,4 @@
-# Shared PlatformIO POST script for the CH32V003 projects (bootloader/, bridge/).
+# Shared PlatformIO POST script for the CH32V003 projects (bootloader/, charger/).
 #
 # Replaces the platform's bare-metal compiler/linker flags with the exact set the firmware was verified with.
 # The bootloader fills its 1920-byte boot area completely; other flags (e.g. -msave-restore, nano.specs) change
