@@ -18,10 +18,26 @@ Tested on a **Dell Inspiron 15 7537**:
 | | Hardware | Firmware | Status |
 |---|---|---|---|
 | **A – diagnostic** | [MiniESP32](https://github.com/cad435/MiniESP32) V2.2 PD (ESP32 + CH224Q) | [`firmware/esp32-miniesp32`](firmware/esp32-miniesp32) | working |
-| **B – tiny** | custom board with CH32V003 + CH224Q in heat-shrink | [`firmware/ch32v003`](firmware/ch32v003) | bootloader and ID emulation working, product firmware planned |
+| **B – tiny** | custom board with CH32V003 + CH224Q in heat-shrink | [`firmware/ch32v003`](firmware/ch32v003) | bootloader and ID emulation working, product firmware built (untested on the board) |
 
 The diagnostic version runs on WiFi: the HTTP interface shows the PD offer of the charger, switches the output
 and logs every ID query of the laptop. It is meant for finding out how a particular laptop behaves.
+
+## The Dell plug
+
+<img src="docs/images/dell-plug.svg" alt="Dell 7.4 x 5.0 mm plug: outer sleeve GND, inner sleeve V+, centre pin ID" width="600">
+
+<img src="docs/images/dell-plug-section.svg" alt="Dell plug, isometric view with the barrel cut open" width="700">
+
+| Contact | Signal |
+|---|---|
+| outer sleeve | GND |
+| inner sleeve | V+ (20 V) |
+| centre pin | ID (1-Wire) |
+
+> **Measure before the first use.** Check with a multimeter which wire goes to which contact of your plug, and
+> measure the polarity at the plug with the charger connected, before you plug it into the laptop for the first time.
+> Cable colours are not standardised.
 
 ## How the Dell ID works
 

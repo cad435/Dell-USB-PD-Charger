@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="320" viewBox="0 0 600 320" font-family="Helvetica, Arial, sans-serif" fill="#111" stroke-linecap="round">
+  <defs>
+    <pattern id="hatchA" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="5" stroke="#111" stroke-width="0.9"/>
+    </pattern>
+    <pattern id="hatchB" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(-45)">
+      <line x1="0" y1="0" x2="0" y2="5" stroke="#111" stroke-width="0.9"/>
+    </pattern>
+  </defs>
+
+  <!-- paper and frame -->
+  <rect width="600" height="320" fill="#fdfcf7"/>
+  <rect x="8" y="8" width="584" height="304" fill="none" stroke="#111" stroke-width="1.2"/>
+
+  <!-- front view, scale 22 px/mm: outer Ø7.4, inner sleeve Ø5.8, bore Ø5.0, centre pin Ø0.6 -->
+  <g transform="translate(150 150)" stroke="#111">
+    <!-- colour tints under the line work -->
+    <g stroke="none">
+      <circle r="81.4" fill="#c9ccd1"/>   <!-- outer sleeve: GND, grey -->
+      <circle r="72.6" fill="#111"/>      <!-- insulation, black -->
+      <circle r="63.8" fill="#f2b8b0"/>   <!-- inner sleeve: V+, red -->
+      <circle r="55" fill="#fdfcf7"/>     <!-- bore -->
+    </g>
+    <!-- outer sleeve (GND): metal, hatched -->
+    <path fill="url(#hatchA)" fill-rule="evenodd" stroke-width="1.6"
+          d="M-81.4,0 a81.4,81.4 0 1,0 162.8,0 a81.4,81.4 0 1,0 -162.8,0 Z M-72.6,0 a72.6,72.6 0 1,0 145.2,0 a72.6,72.6 0 1,0 -145.2,0 Z"/>
+    <!-- insulation: plain -->
+    <circle r="72.6" fill="none" stroke-width="1"/>
+    <!-- inner sleeve (V+): metal, hatched the other way -->
+    <path fill="url(#hatchB)" fill-rule="evenodd" stroke-width="1.6"
+          d="M-63.8,0 a63.8,63.8 0 1,0 127.6,0 a63.8,63.8 0 1,0 -127.6,0 Z M-55,0 a55,55 0 1,0 110,0 a55,55 0 1,0 -110,0 Z"/>
+    <!-- centre pin (ID) -->
+    <circle r="6.6" fill="#1a73e8" stroke="#111" stroke-width="1.2"/>
+    <!-- centre lines -->
+    <g stroke-width="0.7" stroke-dasharray="14 3 2 3">
+      <line x1="-96" y1="0" x2="96" y2="0"/>
+      <line x1="0" y1="-96" x2="0" y2="96"/>
+    </g>
+  </g>
+
+  <!-- leaders -->
+  <g stroke="#111" stroke-width="1" fill="none">
+    <polyline points="204,96 262,52 300,52"/>
+    <polyline points="206,130 262,98 300,98"/>
+    <polyline points="153,153 205,212 262,212 300,212"/>
+  </g>
+  <g stroke="#111" stroke-width="1">
+    <circle cx="204" cy="96" r="2.6" fill="#111"/>
+    <circle cx="206" cy="130" r="2.6" fill="#111"/>
+    <circle cx="153" cy="153" r="2.6" fill="#fdfcf7"/>
+  </g>
+
+  <!-- labels -->
+  <g font-size="15">
+    <text x="306" y="50" font-weight="bold" fill="#4d5156">Outer sleeve: GND</text>
+    <text x="306" y="96" font-weight="bold" fill="#c5221f">Inner sleeve: V+ (20 V)</text>
+    <text x="306" y="210" font-weight="bold" fill="#1a5fc4">Centre pin: ID</text>
+  </g>
+  <g font-size="12" fill="#444">
+    <text x="306" y="67">Ø 7.4 mm</text>
+    <text x="306" y="113">lines the Ø 5.0 mm bore</text>
+    <text x="306" y="227">Ø 0.6 mm, 1-Wire (DS2501/DS2502)</text>
+  </g>
+
+  <!-- title block -->
+  <line x1="8" y1="268" x2="592" y2="268" stroke="#111" stroke-width="1"/>
+  <text x="20" y="288" font-size="13" font-weight="bold">Dell 7.4 × 5.0 mm DC plug, view into the plug face</text>
+  <text x="20" y="304" font-size="11" fill="#444">Pin not to scale. Verify every contact with a multimeter before the first use.</text>
+</svg>
