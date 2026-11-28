@@ -25,8 +25,6 @@ and logs every ID query of the laptop. It is meant for finding out how a particu
 
 ## The Dell plug
 
-<img src="docs/images/dell-plug.svg" alt="Dell 7.4 x 5.0 mm plug: outer sleeve GND, inner sleeve V+, centre pin ID" width="600">
-
 <img src="docs/images/dell-plug-section.svg" alt="Dell plug, isometric view with the barrel cut open" width="700">
 
 | Contact | Signal |
